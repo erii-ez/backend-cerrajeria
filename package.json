@@ -1,0 +1,17 @@
+{
+  "name": "backend-cerrajeria",
+  "version": "0.1.0",
+  "description": "API de Cerrajería Sánchez: recibe solicitudes del reloj, llama al cerrajero y avisa por WhatsApp.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}
