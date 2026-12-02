@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TEL_RE = /^\d{10}$/;
+// Solo letras (con acentos/ñ), espacios, puntos y apóstrofes. Bloquea URLs, HTML, emojis y saltos de línea.
+const NOMBRE_RE = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s'.-]+$/;
 
 /** Valida el cuerpo de POST /clientes. Devuelve { ok, errores, datos }. */
 export function validarCliente(body) {
@@ -13,8 +15,12 @@ export function validarCliente(body) {
     errores.push('clienteId es obligatorio (letras, números, guion; máx. 64 caracteres)');
   }
   const nombre = typeof b.nombre === 'string' ? b.nombre.trim() : '';
-  if (nombre.length < 3 || nombre.length > 100) errores.push('nombre debe tener entre 3 y 100 caracteres');
-  if (typeof b.telefono !== 'string' || !TEL_RE.test(b.telefono)) errores.push('telefono debe tener 10 dígitos');
+  if (nombre.length < 3 || nombre.length > 100 || !NOMBRE_RE.test(nombre)) {
+    errores.push('nombre debe tener entre 3 y 100 caracteres alfabéticos válidos');
+  }
+  if (typeof b.telefono !== 'string' || !TEL_RE.test(b.telefono)) {
+    errores.push('telefono debe tener 10 dígitos');
+  }
 
   return errores.length
     ? { ok: false, errores }
@@ -41,7 +47,6 @@ export function validarSolicitud(body) {
     errores.push('hora debe ser una fecha ISO 8601 válida');
   }
 
-  // El reloj genera el solicitudId; si no llega, el servidor crea uno.
   if (b.solicitudId !== undefined && (typeof b.solicitudId !== 'string' || !UUID_RE.test(b.solicitudId))) {
     errores.push('solicitudId debe ser un UUID');
   }

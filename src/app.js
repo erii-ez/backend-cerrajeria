@@ -1,4 +1,6 @@
 import express from 'express';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import { validarCliente, validarSolicitud } from './validators.js';
 
 const iso = (d) => (d instanceof Date ? d.toISOString() : d);
@@ -15,22 +17,47 @@ export function formatearSolicitud(s) {
     longitud: s.longitud,
     hora: iso(s.hora_dispositivo),
     recibidaEn: iso(s.recibida_en),
-    llamada: { estado: s.estado_llamada, detalle: s.detalle_llamada },
-    whatsapp: { estado: s.estado_whatsapp, detalle: s.detalle_whatsapp },
+    // V-05: Se omite detalle_whatsapp/detalle_llamada en la respuesta pública para no filtrar errores internos de Meta
+    llamada: { estado: s.estado_llamada },
+    whatsapp: { estado: s.estado_whatsapp },
   };
 }
 
 const fallido = (e) => e === 'fallido';
 
 /**
- * Crea la aplicación Express. Recibe el repositorio y el notificador
- * para poder sustituirlos en las pruebas.
+ * Crea la aplicación Express.
  */
-export function crearApp({ repo, notificar, cerrajeroTelefono = '' }) {
+export function crearApp({ repo, notificar, cerrajeroTelefono = '', habilitarRateLimit = true }) {
   const app = express();
+
+  // Render usa proxy inverso; necesario para que rate-limit lea la IP real del cliente
+  app.set('trust proxy', 1);
+
+  // V-08 & SX-02: Oculta X-Powered-By y añade cabeceras de seguridad (nosniff, HSTS)
+  app.use(helmet());
+
+  // SX-03: Bloquea peticiones CORS desde orígenes web ajenos (las apps nativas no envían Origin)
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      return res.status(403).json({ error: 'origen_no_permitido' });
+    }
+    next();
+  });
+
+  // V-07: Límite de 10 KB por cuerpo JSON
   app.use(express.json({ limit: '10kb' }));
 
-  // Registro de cada petición con su tiempo de respuesta (evidencia para las pruebas).
+  // V-06 & SX-11: Limitación de peticiones (máx. 15 solicitudes cada 5 minutos por IP)
+  const limiterSolicitudes = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'demasiadas_peticiones', mensaje: 'Intenta de nuevo en unos minutos.' },
+  });
+
   app.use((req, res, next) => {
     const inicio = process.hrtime.bigint();
     res.on('finish', () => {
@@ -61,7 +88,9 @@ export function crearApp({ repo, notificar, cerrajeroTelefono = '' }) {
   });
 
   // --- Solicitudes de auxilio ---
-  app.post('/solicitudes', async (req, res, next) => {
+  const middlewaresSolicitudes = habilitarRateLimit ? [limiterSolicitudes] : [];
+
+  app.post('/solicitudes', ...middlewaresSolicitudes, async (req, res, next) => {
     try {
       const v = validarSolicitud(req.body);
       if (!v.ok) return res.status(400).json({ error: 'datos_invalidos', detalles: v.errores });
@@ -71,8 +100,6 @@ export function crearApp({ repo, notificar, cerrajeroTelefono = '' }) {
 
       const { solicitud, duplicada } = await repo.crearSolicitud(v.datos);
 
-      // Reintento con el mismo solicitudId: no se repite el mensaje,
-      // salvo que la vez anterior haya fallado el WhatsApp.
       const sinAvisar = fallido(solicitud.estado_whatsapp);
       if (duplicada && !sinAvisar) {
         return res.status(200).json({ ...formatearSolicitud(solicitud), duplicada: true, cerrajeroTelefono });
@@ -80,8 +107,6 @@ export function crearApp({ repo, notificar, cerrajeroTelefono = '' }) {
 
       const resultados = await notificar({ cliente, solicitud });
       const actualizada = await repo.actualizarEstados(solicitud.solicitud_id, resultados);
-      // La solicitud quedó registrada. Si el WhatsApp falló, whatsapp.estado lo indica y el
-      // reloj igual abre el marcador con el número del cerrajero (la llamada no depende de la API).
       res.status(201).json({ ...formatearSolicitud(actualizada), duplicada, cerrajeroTelefono });
     } catch (e) { next(e); }
   });
@@ -107,6 +132,10 @@ export function crearApp({ repo, notificar, cerrajeroTelefono = '' }) {
   // --- Errores ---
   app.use((err, _req, res, _next) => {
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'json_invalido' });
+    // V-07: Captura payloads mayores a 10kb y responde 413 en lugar de 500
+    if (err.type === 'entity.too.large' || err.status === 413) {
+      return res.status(413).json({ error: 'cuerpo_demasiado_grande' });
+    }
     console.error(err);
     res.status(500).json({ error: 'error_interno' });
   });
