@@ -5,7 +5,8 @@ export function leerConfig(env = process.env) {
   return {
     port: Number(env.PORT ?? 3000),
     databaseUrl: env.DATABASE_URL ?? 'postgres://cerrajeria:cerrajeria@localhost:5432/cerrajeria',
-    codigoPais: env.CODIGO_PAIS ?? '+52',
+    // Número del cerrajero: se devuelve al reloj para que abra el marcador (formato +52XXXXXXXXXX).
+    cerrajeroTelefono: env.CERRAJERO_TELEFONO ?? '',
     whatsapp: {
       real: (env.WHATSAPP_MODO ?? 'simulado') === 'real',
       simularFallo: bool(env.SIMULAR_FALLO_WHATSAPP),
@@ -15,14 +16,6 @@ export function leerConfig(env = process.env) {
       destino: env.CERRAJERO_WHATSAPP ?? '',
       plantilla: env.WHATSAPP_PLANTILLA ?? 'hello_world',
       idioma: env.WHATSAPP_IDIOMA ?? 'en_US',
-    },
-    llamada: {
-      real: (env.LLAMADA_MODO ?? 'simulado') === 'real',
-      simularFallo: bool(env.SIMULAR_FALLO_LLAMADA),
-      accountSid: env.TWILIO_ACCOUNT_SID ?? '',
-      authToken: env.TWILIO_AUTH_TOKEN ?? '',
-      origen: env.TWILIO_NUMERO_ORIGEN ?? '',
-      destino: env.CERRAJERO_TELEFONO ?? '',
     },
   };
 }

@@ -18,12 +18,12 @@ try {
 }
 
 const notificar = crearNotificador({
-  llamada: crearLlamada(config.llamada, config.codigoPais),
+  llamada: crearLlamada(),
   whatsapp: crearWhatsapp(config.whatsapp),
 });
 
-crearApp({ repo, notificar }).listen(config.port, () => {
+crearApp({ repo, notificar, cerrajeroTelefono: config.cerrajeroTelefono }).listen(config.port, () => {
   console.log(`API de Cerrajería Sánchez en http://localhost:${config.port}`);
   console.log(`  WhatsApp: ${config.whatsapp.real ? 'REAL' : 'simulado'}${config.whatsapp.simularFallo ? ' (fallo forzado)' : ''}`);
-  console.log(`  Llamada:  ${config.llamada.real ? 'REAL' : 'simulado'}${config.llamada.simularFallo ? ' (fallo forzado)' : ''}`);
+  console.log(`  Llamada:  manual (el dispositivo abre el marcador con ${config.cerrajeroTelefono || 'CERRAJERO_TELEFONO sin definir'})`);
 });

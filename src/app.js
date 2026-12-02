@@ -26,7 +26,7 @@ const fallido = (e) => e === 'fallido';
  * Crea la aplicación Express. Recibe el repositorio y el notificador
  * para poder sustituirlos en las pruebas.
  */
-export function crearApp({ repo, notificar }) {
+export function crearApp({ repo, notificar, cerrajeroTelefono = '' }) {
   const app = express();
   app.use(express.json({ limit: '10kb' }));
 
@@ -71,20 +71,18 @@ export function crearApp({ repo, notificar }) {
 
       const { solicitud, duplicada } = await repo.crearSolicitud(v.datos);
 
-      // Reintento con el mismo solicitudId: no se repite la llamada ni el mensaje,
-      // salvo que la vez anterior hayan fallado los dos canales.
-      const sinAvisar = fallido(solicitud.estado_llamada) && fallido(solicitud.estado_whatsapp);
+      // Reintento con el mismo solicitudId: no se repite el mensaje,
+      // salvo que la vez anterior haya fallado el WhatsApp.
+      const sinAvisar = fallido(solicitud.estado_whatsapp);
       if (duplicada && !sinAvisar) {
-        return res.status(200).json({ ...formatearSolicitud(solicitud), duplicada: true });
+        return res.status(200).json({ ...formatearSolicitud(solicitud), duplicada: true, cerrajeroTelefono });
       }
 
       const resultados = await notificar({ cliente, solicitud });
       const actualizada = await repo.actualizarEstados(solicitud.solicitud_id, resultados);
-      const cuerpo = { ...formatearSolicitud(actualizada), duplicada };
-
-      // Si no se pudo avisar por ningún canal, el reloj debe mostrar error.
-      const nadie = fallido(resultados.llamada.estado) && fallido(resultados.whatsapp.estado);
-      res.status(nadie ? 502 : 201).json(nadie ? { error: 'no_se_pudo_avisar', ...cuerpo } : cuerpo);
+      // La solicitud quedó registrada. Si el WhatsApp falló, whatsapp.estado lo indica y el
+      // reloj igual abre el marcador con el número del cerrajero (la llamada no depende de la API).
+      res.status(201).json({ ...formatearSolicitud(actualizada), duplicada, cerrajeroTelefono });
     } catch (e) { next(e); }
   });
 
